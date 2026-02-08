@@ -1,20 +1,26 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import React, { useEffect, useState } from 'react';
-import TarotCardView from './components/TarotCardView';
-import { ORACLE_DECK } from './constants';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { usePostHog } from '@posthog/react';
 import {
   backButton,
-  getTelegramUser,
-  haptics,
-  initTelegramApp,
-  showAlert,
-  subscribeTelegramUpdates,
-  syncThemeVars
-} from './services/telegram';
+  hapticFeedbackImpactOccurred,
+  hapticFeedbackNotificationOccurred,
+  hapticFeedbackSelectionChanged,
+  miniApp,
+  mountThemeParamsSync,
+  showPopup,
+  themeParamsState,
+  useLaunchParams,
+  useSignal,
+  viewport
+} from '@telegram-apps/sdk-react';
+import TarotCardView from './components/TarotCardView';
+import { ORACLE_DECK } from './constants';
 import { interpretReading } from './services/gemini';
-import { ReadingHistoryItem, SpreadType, TarotCard, TelegramUser } from './types';
+import { ReadingHistoryItem, SpreadType, TarotCard } from './types';
 
 const App: React.FC = () => {
+  const posthog = usePostHog();
   const [view, setView] = useState<'home' | 'reading' | 'result' | 'history'>('home');
   const [question, setQuestion] = useState('');
   const [birthDate1, setBirthDate1] = useState('');
@@ -29,7 +35,24 @@ const App: React.FC = () => {
   const [loadingMessage, setLoadingMessage] = useState('Связь с эфиром...');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(true);
-  const [user, setUser] = useState<TelegramUser | null>(null);
+  let launchParams: ReturnType<typeof useLaunchParams> | undefined;
+  try {
+    launchParams = useLaunchParams(true);
+  } catch (error) {
+    launchParams = undefined;
+  }
+  const themeParams = useSignal(themeParamsState);
+  const safeAreaInsets = useSignal(viewport.safeAreaInsets);
+  const user = useMemo(() => launchParams?.initData?.user, [launchParams]);
+  const userName = user?.firstName ?? (user as { first_name?: string } | undefined)?.first_name;
+
+  const captureEvent = useCallback(
+    (eventName: string, properties?: Record<string, unknown>) => {
+      if (!posthog) return;
+      posthog.capture(eventName, properties);
+    },
+    [posthog]
+  );
 
   const loadingMessages = [
     "Шёпот звёзд становится громче...",
@@ -42,14 +65,29 @@ const App: React.FC = () => {
   ];
 
   useEffect(() => {
-    initTelegramApp();
-    syncThemeVars();
-    const unsubscribe = subscribeTelegramUpdates(() => {
-      syncThemeVars();
-    });
+    const setupTelegram = async () => {
+      if (miniApp.mountSync.isAvailable()) miniApp.mountSync();
+      if (miniApp.bindCssVars.isAvailable()) miniApp.bindCssVars();
+      if (miniApp.setBackgroundColor.isAvailable()) {
+        miniApp.setBackgroundColor('bg_color');
+      }
+      if (miniApp.setHeaderColor.isAvailable()) {
+        miniApp.setHeaderColor('bg_color');
+      }
+      if (miniApp.ready.isAvailable()) miniApp.ready();
 
-    setUser(getTelegramUser());
-    
+      if (mountThemeParamsSync.isAvailable()) mountThemeParamsSync();
+      if (viewport.mount.isAvailable() && !viewport.isMounted()) {
+        await viewport.mount();
+      }
+      if (viewport.expand.isAvailable()) {
+        await viewport.expand();
+      }
+      if (viewport.bindCssVars.isAvailable()) viewport.bindCssVars();
+    };
+
+    void setupTelegram();
+
     try {
       const savedHistory = localStorage.getItem('oracle_history_v2');
       if (savedHistory) setHistory(JSON.parse(savedHistory));
@@ -58,18 +96,51 @@ const App: React.FC = () => {
     } catch (e) {
       console.warn("LocalStorage access failed");
     }
-    return () => unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (themeParams?.bg_color) root.style.setProperty('--tg-bg-color', themeParams.bg_color);
+    if (themeParams?.text_color) root.style.setProperty('--tg-text-color', themeParams.text_color);
+  }, [themeParams]);
+
+  useEffect(() => {
+    if (!safeAreaInsets) return;
+    const root = document.documentElement;
+    root.style.setProperty('--tg-safe-area-top', `${Math.max(0, safeAreaInsets.top ?? 0)}px`);
+    root.style.setProperty('--tg-safe-area-right', `${Math.max(0, safeAreaInsets.right ?? 0)}px`);
+    root.style.setProperty('--tg-safe-area-bottom', `${Math.max(0, safeAreaInsets.bottom ?? 0)}px`);
+    root.style.setProperty('--tg-safe-area-left', `${Math.max(0, safeAreaInsets.left ?? 0)}px`);
+  }, [safeAreaInsets]);
+
+  useEffect(() => {
+    if (!posthog || !user?.id) return;
+    posthog.identify(String(user.id));
+  }, [posthog, user?.id]);
+
+  useEffect(() => {
+    captureEvent('view_changed', { view });
+  }, [captureEvent, view]);
+
+  useEffect(() => {
+    captureEvent('spread_selected', { spread: selectedSpread });
+  }, [captureEvent, selectedSpread]);
+
+  useEffect(() => {
+    if (backButton.mount.isAvailable()) backButton.mount();
   }, []);
 
   useEffect(() => {
     const handleBack = () => setView('home');
     if (view !== 'home') {
-      backButton.show();
-      backButton.onClick(handleBack);
+      if (backButton.show.isAvailable()) backButton.show();
+      if (backButton.onClick.isAvailable()) backButton.onClick(handleBack);
     } else {
-      backButton.hide();
+      if (backButton.hide.isAvailable()) backButton.hide();
     }
-    return () => backButton.offClick(handleBack);
+    return () => {
+      if (backButton.offClick.isAvailable()) backButton.offClick(handleBack);
+    };
   }, [view]);
 
   useEffect(() => {
@@ -84,9 +155,19 @@ const App: React.FC = () => {
     return () => clearInterval(interval);
   }, [isLoading]);
 
+  const showTelegramAlert = (message: string) => {
+    if (showPopup.isAvailable()) {
+      showPopup({ message, buttons: [{ type: 'ok' }] });
+    } else {
+      window.alert(message);
+    }
+  };
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
-    haptics.notification('success');
+    if (hapticFeedbackNotificationOccurred.isAvailable()) {
+      hapticFeedbackNotificationOccurred('success');
+    }
     setTimeout(() => setToastMessage(null), 3000);
   };
 
@@ -94,7 +175,10 @@ const App: React.FC = () => {
     const newState = !soundEnabled;
     setSoundEnabled(newState);
     localStorage.setItem('oracle_sound_enabled', JSON.stringify(newState));
-    haptics.selectionChanged();
+    captureEvent('sound_toggled', { enabled: newState });
+    if (hapticFeedbackSelectionChanged.isAvailable()) {
+      hapticFeedbackSelectionChanged();
+    }
     if (newState) playMysticalChime(true);
   };
 
@@ -127,10 +211,18 @@ const App: React.FC = () => {
 
   const handleStartReading = async () => {
     if (selectedSpread === SpreadType.COMPATIBILITY && (!birthDate1 || !birthDate2)) {
-      showAlert("Укажите обе даты рождения.");
+      showTelegramAlert("Укажите обе даты рождения.");
       return;
     }
-    haptics.impact('medium');
+    captureEvent('reading_started', {
+      spread: selectedSpread,
+      question_present: Boolean(question.trim()),
+      birth_date_1_present: Boolean(birthDate1),
+      birth_date_2_present: Boolean(birthDate2),
+    });
+    if (hapticFeedbackImpactOccurred.isAvailable()) {
+      hapticFeedbackImpactOccurred('medium');
+    }
     
     let cardCount = 3; // Default
     if (selectedSpread === SpreadType.SINGLE) cardCount = 1;
@@ -146,12 +238,24 @@ const App: React.FC = () => {
 
   const handleReveal = (index: number) => {
     if (index === revealedCount) {
-      haptics.impact('light');
+      if (hapticFeedbackImpactOccurred.isAvailable()) {
+        hapticFeedbackImpactOccurred('light');
+      }
+      captureEvent('card_revealed', {
+        index,
+        revealed_count: revealedCount + 1,
+        total_cards: drawnCards.length,
+        spread: selectedSpread,
+      });
       setRevealedCount(prev => prev + 1);
     }
   };
 
   const handleShare = () => {
+    captureEvent('share_clicked', {
+      spread: selectedSpread,
+      card_count: drawnCards.length,
+    });
     const spreadName = selectedSpread;
     const cardsText = drawnCards.map(c => c.name).join(', ');
     const text = `🔮 Оракул Полной Луны\nРасклад: ${spreadName}\nВопрос: ${question || "Карта дня"}\nКарты: ${cardsText}\n\nОтвет: ${interpretation}`;
@@ -165,7 +269,13 @@ const App: React.FC = () => {
   const generateInterpretation = async () => {
     setIsLoading(true);
     setView('result');
-    haptics.selectionChanged();
+    captureEvent('interpretation_requested', {
+      spread: selectedSpread,
+      card_count: drawnCards.length,
+    });
+    if (hapticFeedbackSelectionChanged.isAvailable()) {
+      hapticFeedbackSelectionChanged();
+    }
     
     const result = await interpretReading(
       question || "Что мне нужно знать сегодня?", 
@@ -175,6 +285,11 @@ const App: React.FC = () => {
     );
     const cleanedResult = result.replace(/[*#_`]/g, '').trim();
     setInterpretation(cleanedResult);
+    captureEvent('interpretation_received', {
+      spread: selectedSpread,
+      card_count: drawnCards.length,
+      length: cleanedResult.length,
+    });
     playMysticalChime();
     
     const newItem: ReadingHistoryItem = {
@@ -188,7 +303,9 @@ const App: React.FC = () => {
     const updatedHistory = [newItem, ...history].slice(0, 15);
     setHistory(updatedHistory);
     localStorage.setItem('oracle_history_v2', JSON.stringify(updatedHistory));
-    haptics.notification('success');
+    if (hapticFeedbackNotificationOccurred.isAvailable()) {
+      hapticFeedbackNotificationOccurred('success');
+    }
     
     setIsLoading(false);
   };
@@ -252,9 +369,9 @@ const App: React.FC = () => {
                  <p className="text-amber-400/50 tracking-[0.3em] uppercase text-[9px] font-bold">Конспект Гадалки</p>
                  <div className="h-px w-8 bg-gradient-to-l from-transparent to-amber-500/40"></div>
               </div>
-              {user && (
+              {userName && (
                 <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-amber-200/50 text-[10px] uppercase tracking-[0.3em] mt-3 font-mystic">
-                  Приветствую, {user.first_name}
+                  Приветствую, {userName}
                 </motion.p>
               )}
             </motion.div>

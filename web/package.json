@@ -10,7 +10,12 @@
     "deploy": "bun run build && wrangler pages deploy"
   },
   "dependencies": {
+    "@posthog/react": "^1.7.0",
+    "@telegram-apps/bridge": "^2.11.0",
+    "@telegram-apps/sdk": "^3.11.8",
+    "@telegram-apps/sdk-react": "^3.3.9",
     "framer-motion": "11.11.11",
+    "posthog-js": "^1.342.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
