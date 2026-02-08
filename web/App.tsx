@@ -42,7 +42,12 @@ const App: React.FC = () => {
   } catch (error) {
     launchParams = undefined;
   }
-  const rawInitData = useRawInitData();
+  let rawInitData: string | undefined;
+  try {
+    rawInitData = useRawInitData() ?? undefined;
+  } catch (error) {
+    rawInitData = undefined;
+  }
   const themeParams = useSignal(themeParamsState);
   const safeAreaInsets = useSignal(viewport.safeAreaInsets);
   const user = useMemo(() => launchParams?.initData?.user, [launchParams]);
