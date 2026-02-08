@@ -11,6 +11,7 @@ import {
   showPopup,
   themeParamsState,
   useLaunchParams,
+  useRawInitData,
   useSignal,
   viewport
 } from '@telegram-apps/sdk-react';
@@ -41,6 +42,7 @@ const App: React.FC = () => {
   } catch (error) {
     launchParams = undefined;
   }
+  const rawInitData = useRawInitData();
   const themeParams = useSignal(themeParamsState);
   const safeAreaInsets = useSignal(viewport.safeAreaInsets);
   const user = useMemo(() => launchParams?.initData?.user, [launchParams]);
@@ -281,7 +283,8 @@ const App: React.FC = () => {
       question || "Что мне нужно знать сегодня?", 
       selectedSpread, 
       drawnCards, 
-      { birthDate1, birthDate2 }
+      { birthDate1, birthDate2 },
+      rawInitData ?? undefined
     );
     const cleanedResult = result.replace(/[*#_`]/g, '').trim();
     setInterpretation(cleanedResult);

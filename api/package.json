@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@google/genai": "^1.40.0",
+    "@telegram-apps/init-data-node": "^2.0.10",
     "hono": "^4.11.4"
   },
   "devDependencies": {

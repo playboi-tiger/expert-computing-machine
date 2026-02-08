@@ -1,0 +1,352 @@
+Directory structure:
+└── api/
+    ├── README.md
+    ├── package.json
+    ├── tsconfig.json
+    ├── wrangler.jsonc
+    └── src/
+        ├── index.ts
+        ├── types.ts
+        └── services/
+            └── gemini.ts
+
+================================================
+FILE: README.md
+================================================
+```txt
+npm install
+npm run dev
+```
+
+```txt
+npm run deploy
+```
+
+[For generating/synchronizing types based on your Worker configuration run](https://developers.cloudflare.com/workers/wrangler/commands/#types):
+
+```txt
+npm run cf-typegen
+```
+
+Pass the `CloudflareBindings` as generics when instantiation `Hono`:
+
+```ts
+// src/index.ts
+const app = new Hono<{ Bindings: CloudflareBindings }>()
+```
+
+
+
+================================================
+FILE: package.json
+================================================
+{
+  "name": "api",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy --minify",
+    "cf-typegen": "wrangler types --env-interface CloudflareBindings"
+  },
+  "dependencies": {
+    "@google/genai": "^1.40.0",
+    "hono": "^4.11.4"
+  },
+  "devDependencies": {
+    "wrangler": "^4.4.0"
+  }
+}
+
+
+
+================================================
+FILE: tsconfig.json
+================================================
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "lib": [
+      "ESNext"
+    ],
+    "jsx": "react-jsx",
+    "jsxImportSource": "hono/jsx"
+  },
+}
+
+
+================================================
+FILE: wrangler.jsonc
+================================================
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-01-17"
+  // "compatibility_flags": [
+  //   "nodejs_compat"
+  // ],
+  // "vars": {
+  //   "MY_VAR": "my-variable"
+  // },
+  // "kv_namespaces": [
+  //   {
+  //     "binding": "MY_KV_NAMESPACE",
+  //     "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  //   }
+  // ],
+  // "r2_buckets": [
+  //   {
+  //     "binding": "MY_BUCKET",
+  //     "bucket_name": "my-bucket"
+  //   }
+  // ],
+  // "d1_databases": [
+  //   {
+  //     "binding": "MY_DB",
+  //     "database_name": "my-database",
+  //     "database_id": ""
+  //   }
+  // ],
+  // "ai": {
+  //   "binding": "AI"
+  // },
+  // "observability": {
+  //   "enabled": true,
+  //   "head_sampling_rate": 1
+  // }
+}
+
+
+================================================
+FILE: src/index.ts
+================================================
+import { Hono } from 'hono'
+import { cors } from 'hono/cors'
+import { interpretReading } from './services/gemini'
+import { SpreadType, TarotCard } from './types'
+
+type Bindings = {
+  GEMINI_API_KEY: string
+}
+
+const app = new Hono<{ Bindings: Bindings }>()
+
+// Дозволяємо запити з будь-якого джерела (для дев) або конкретного домену (для проду)
+app.use('/*', cors({
+  origin: '*', // У проді замініть на 'https://my-tma-frontend.pages.dev'
+  allowMethods: ['POST', 'GET', 'OPTIONS'],
+  allowHeaders: ['Content-Type', 'Authorization'],
+}))
+
+app.get('/', (c) => c.text('API is running!'))
+
+app.post('/predict', async (c) => {
+  try {
+    const body = await c.req.json()
+    const { question, spreadType, cards, extraData } = body
+
+    if (!question || !spreadType || !cards) {
+      return c.json({ error: 'Missing required fields' }, 400)
+    }
+
+    const apiKey = c.env.GEMINI_API_KEY
+    if (!apiKey) {
+      console.error('GEMINI_API_KEY is not set')
+      return c.json({ error: 'Server configuration error' }, 500)
+    }
+
+    const prediction = await interpretReading(
+      question,
+      spreadType as SpreadType,
+      cards as TarotCard[],
+      apiKey,
+      extraData
+    )
+
+    return c.json({ prediction })
+  } catch (error) {
+    console.error('Prediction error:', error)
+    return c.json({
+      error: 'Prediction failed',
+      details: error instanceof Error ? error.message : 'Unknown error'
+    }, 500)
+  }
+})
+
+app.post('/auth', async (c) => {
+  try {
+    const body = await c.req.json()
+    const { initData, timestamp } = body
+
+    // Базова перевірка формату initData
+    // initData від Telegram має формат: key=value&key2=value2...
+    if (initData && typeof initData === 'string' && initData.length > 0) {
+      // Перевіряємо базовий формат (містить хоча б один знак =)
+      if (!initData.includes('=')) {
+        return c.json({
+          error: 'Invalid initData format',
+          message: 'The string did not match the expected pattern'
+        }, 400)
+      }
+    }
+
+    // Тут ваша логіка валідації initData (наприклад, перевірка підпису)
+    // Для тестування просто повертаємо успіх
+    return c.json({
+      message: 'Auth success',
+      userId: 123,
+      hasInitData: !!initData,
+      initDataLength: initData?.length || 0
+    })
+  } catch (error) {
+    return c.json({
+      error: 'Invalid request',
+      message: error instanceof Error ? error.message : 'Unknown error'
+    }, 400)
+  }
+})
+
+export default app
+
+
+================================================
+FILE: src/types.ts
+================================================
+
+export enum Suit {
+    ORACLE = 'Оракул Полной Луны'
+}
+
+export interface TarotCard {
+    id: string;
+    name: string;
+    suit: Suit;
+    meaning: string;
+    image_url: string;
+    description: string;
+}
+
+export enum SpreadType {
+    SINGLE = 'Лунный Свет',
+    THREE_CARD = 'Три Луны',
+    SHADOW_SELF = 'Теневая Сторона',
+    RELATIONSHIP = 'Путь Двоих',
+    WEEKLY = 'Цикл Луны',
+    COMPATIBILITY = 'Совместимость',
+    BOOMERANG = 'Бумеранг',
+    EX_STATE = 'Бывшая'
+}
+
+
+
+================================================
+FILE: src/services/gemini.ts
+================================================
+import { GoogleGenAI } from "@google/genai";
+import { TarotCard, SpreadType } from "../types";
+
+export const interpretReading = async (
+    question: string,
+    spreadType: SpreadType,
+    cards: TarotCard[],
+    apiKey: string,
+    extraData?: { birthDate1?: string, birthDate2?: string }
+): Promise<string> => {
+    if (!apiKey) {
+        console.error("Gemini API_KEY is missing");
+        return generateOfflineInterpretation(spreadType, cards, false);
+    }
+
+    // Инициализируем клиент внутри функции для гарантии свежего состояния
+    const ai = new GoogleGenAI({ apiKey });
+
+    const cardsList = cards.map((c, i) => `Карта ${i + 1}: ${c.name} (Значение: ${c.meaning})`).join('\n');
+
+    let spreadContext = "";
+    if (spreadType === SpreadType.SHADOW_SELF) {
+        spreadContext = "\nКонтекст расклада: Анализ скрытых вызовов, препятствий и внутренних блоков.";
+    } else if (spreadType === SpreadType.RELATIONSHIP) {
+        spreadContext = "\nКонтекст расклада: Анализ отношений между двумя людьми, их динамика и перспективы.";
+    } else if (spreadType === SpreadType.COMPATIBILITY) {
+        spreadContext = `\nКонтекст расклада: Совместимость и кармическая связь. Даты рождения: ${extraData?.birthDate1} и ${extraData?.birthDate2}.`;
+    } else if (spreadType === SpreadType.THREE_CARD) {
+        spreadContext = "\nКонтекст расклада: Прошлое, Настоящее, Будущее.";
+    } else if (spreadType === SpreadType.BOOMERANG) {
+        spreadContext = "\nКонтекст расклада: Анализ последствий действий. Что вернется к человеку (бумеранг).";
+    } else if (spreadType === SpreadType.EX_STATE) {
+        spreadContext = "\nКонтекст расклада: Анализ ситуации с бывшим партнером. Его/ее мысли, чувства и возможное развитие событий.";
+    }
+
+
+    const prompt = `Пользователь спрашивает: "${question}"\nТип гадания: ${spreadType}${spreadContext}\nВыпавшие карты из колоды "Оракул Полной Луны":\n${cardsList}\n\nПожалуйста, свяжи значения этих карт в единое, логичное и краткое предсказание. Дай четкий и прямой ответ на вопрос.`;
+
+    try {
+        const response = await ai.models.generateContent({
+            model: 'gemini-2.0-flash',
+            contents: prompt,
+            config: {
+                systemInstruction: `Вы — прорицатель, работающий с готичной колодой "Оракул Полной Луны". Эта колода честная, и её ответы могут быть резкими, но всегда по существу.
+        СТИЛЬ: Прямолинейный, честный, интуитивный, с нотками готической эстетики. Говорите кратко и по делу, без лишней лирики, как сказано в первоисточнике: «Да – да, нет – нет; что сверх того, то от лукавого».
+        ПРАВИЛА:
+        1. Трактуйте карты, основываясь на их прямом значении в контексте заданного вопроса.
+        2. Не смягчайте ответы. Если предсказатель попытается юлить, колода перестанет разговаривать. Информация должна идти кратко и четко.
+        3. Избегайте общих фраз. Углубляйтесь в практический смысл карт для жизненной ситуации пользователя.
+        4. Ваш ответ должен быть на русском языке.
+        5. Объем ответа: до 500 знаков.
+        6. Сохраняйте мистическую, но строгую атмосферу Оракула.`,
+                temperature: 0.8,
+                topP: 0.9,
+            }
+        });
+
+        const text = response.text;
+        if (!text) throw new Error("Empty response from AI");
+
+        return text.trim();
+    } catch (error: any) {
+        // Детальное логирование для отладки
+        console.error("Oracle AI Error Details:", {
+            message: error.message,
+            stack: error.stack,
+            status: error.status
+        });
+
+        // Для всех ошибок (неверный ключ, сеть, фильтры и т.д.) используем оффлайн-режим
+        return generateOfflineInterpretation(spreadType, cards, true);
+    }
+};
+
+const generateOfflineInterpretation = (spreadType: SpreadType, cards: TarotCard[], isError = false): string => {
+    const intros = [
+        "Туман скрывает детали, но древние знаки говорят следующее...",
+        "Эфир шепчет сквозь века, раскрывая суть символов...",
+        "Голос судьбы сегодня звучит через классические каноны..."
+    ];
+
+    const selectedIntro = intros[Math.floor(Math.random() * intros.length)];
+
+    const readings = cards.map((card, idx) => {
+        let posLabel = "";
+        if (spreadType === SpreadType.THREE_CARD) {
+            if (idx === 0) posLabel = "Тень прошлого: ";
+            if (idx === 1) posLabel = "Свет настоящего: ";
+            if (idx === 2) posLabel = "Путь грядущего: ";
+        } else {
+            posLabel = `Знак ${idx + 1}: `;
+        }
+
+        return `${posLabel}Карта «${card.name}» — это ${card.meaning.toLowerCase()}. ${card.description}`;
+    }).join("\n\n");
+
+    const footer = isError
+        ? "\n\n(Шепот звезд прервался помехами, но мудрость Оракула неизменна.)"
+        : "\n\n(Вы вошли в режим тишины. Трактовка основана на классических значениях.)";
+
+    return `${selectedIntro}\n\n${readings}${footer}`;
+};
+
+

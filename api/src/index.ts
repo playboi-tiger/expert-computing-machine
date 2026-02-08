@@ -1,17 +1,66 @@
 import { Hono } from 'hono'
+import type { Context } from 'hono'
 import { cors } from 'hono/cors'
+import { validate } from '@telegram-apps/init-data-node'
 import { interpretReading } from './services/gemini'
 import { SpreadType, TarotCard } from './types'
 
 type Bindings = {
   GEMINI_API_KEY: string
+  BOT_TOKEN: string
+  WEB_ORIGIN: string
+  SKIP_INITDATA_VALIDATION: string
 }
 
 const app = new Hono<{ Bindings: Bindings }>()
 
+const isLocalOrigin = (origin: string) =>
+  origin.startsWith('http://localhost') || origin.startsWith('http://127.0.0.1')
+
+const shouldSkipInitDataValidation = (c: Context<{ Bindings: Bindings }>) =>
+  c.env.SKIP_INITDATA_VALIDATION === 'true'
+
+const validateInitData = (
+  c: Context<{ Bindings: Bindings }>,
+  initData: unknown
+) => {
+  if (shouldSkipInitDataValidation(c)) {
+    return null
+  }
+
+  if (!initData || typeof initData !== 'string') {
+    return c.json({ error: 'Unauthorized', message: 'Missing initData' }, 401)
+  }
+
+  const botToken = c.env.BOT_TOKEN
+  if (!botToken) {
+    console.error('BOT_TOKEN is not set')
+    return c.json({ error: 'Server configuration error' }, 500)
+  }
+
+  try {
+    validate(initData, botToken, { expiresIn: 3600 })
+  } catch (error) {
+    return c.json({ error: 'Unauthorized', message: 'Invalid initData' }, 401)
+  }
+
+  return null
+}
+
 // Дозволяємо запити з будь-якого джерела (для дев) або конкретного домену (для проду)
 app.use('/*', cors({
-  origin: '*', // У проді замініть на 'https://my-tma-frontend.pages.dev'
+  origin: (origin, c) => {
+    const configuredOrigin = c.env.WEB_ORIGIN
+    if (configuredOrigin && origin === configuredOrigin) {
+      return origin
+    }
+
+    if (shouldSkipInitDataValidation(c) && isLocalOrigin(origin)) {
+      return origin
+    }
+
+    return 'null'
+  },
   allowMethods: ['POST', 'GET', 'OPTIONS'],
   allowHeaders: ['Content-Type', 'Authorization'],
 }))
@@ -21,7 +70,12 @@ app.get('/', (c) => c.text('API is running!'))
 app.post('/predict', async (c) => {
   try {
     const body = await c.req.json()
-    const { question, spreadType, cards, extraData } = body
+    const { question, spreadType, cards, extraData, initData } = body
+
+    const initDataError = validateInitData(c, initData)
+    if (initDataError) {
+      return initDataError
+    }
 
     if (!question || !spreadType || !cards) {
       return c.json({ error: 'Missing required fields' }, 400)
@@ -56,20 +110,11 @@ app.post('/auth', async (c) => {
     const body = await c.req.json()
     const { initData, timestamp } = body
 
-    // Базова перевірка формату initData
-    // initData від Telegram має формат: key=value&key2=value2...
-    if (initData && typeof initData === 'string' && initData.length > 0) {
-      // Перевіряємо базовий формат (містить хоча б один знак =)
-      if (!initData.includes('=')) {
-        return c.json({
-          error: 'Invalid initData format',
-          message: 'The string did not match the expected pattern'
-        }, 400)
-      }
+    const initDataError = validateInitData(c, initData)
+    if (initDataError) {
+      return initDataError
     }
 
-    // Тут ваша логіка валідації initData (наприклад, перевірка підпису)
-    // Для тестування просто повертаємо успіх
     return c.json({
       message: 'Auth success',
       userId: 123,

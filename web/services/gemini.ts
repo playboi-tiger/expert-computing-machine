@@ -6,7 +6,8 @@ export const interpretReading = async (
   question: string,
   spreadType: SpreadType,
   cards: TarotCard[],
-  extraData?: { birthDate1?: string, birthDate2?: string }
+  extraData?: { birthDate1?: string, birthDate2?: string },
+  initData?: string
 ): Promise<string> => {
   if (!API_URL) {
     throw new Error("VITE_API_URL is required. Set it in .env.local for dev or Cloudflare Pages Variables/Secrets for deploys.");
@@ -21,7 +22,8 @@ export const interpretReading = async (
         question,
         spreadType,
         cards,
-        extraData
+        extraData,
+        initData
       }),
     });
 
