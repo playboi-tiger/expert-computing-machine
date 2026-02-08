@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Оракул Полной Луны</title>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+    <!-- Safe Polyfill for process -->
+    <script>
+        window.process = window.process || {};
+        window.process.env = window.process.env || {};
+        window.process.env.NODE_ENV = 'production';
+    </script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Inter:wght@300;400;600&family=Playfair+Display:ital,wght@0,400;0,700;1,400&display=swap');
+
+        :root {
+            --color-bg: #030005;
+            --color-text: #f0e8ff;
+            --color-primary: #a78bfa;
+            /* violet-400 */
+            --color-gold: #f5b940;
+            --color-glow: rgba(167, 139, 250, 0.5);
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--color-bg);
+            color: var(--color-text);
+            overflow: hidden;
+            -webkit-tap-highlight-color: transparent;
+            height: 100vh;
+        }
+
+        /* Animated Mesh Gradient Background */
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: radial-gradient(circle at 10% 20%, rgba(139, 92, 246, 0.2), transparent 40%),
+                radial-gradient(circle at 80% 30%, rgba(21, 128, 61, 0.15), transparent 50%),
+                radial-gradient(circle at 25% 85%, rgba(219, 39, 119, 0.2), transparent 45%),
+                radial-gradient(circle at 90% 80%, rgba(5, 150, 105, 0.15), transparent 50%);
+            animation: move-aurora 25s infinite linear alternate;
+            will-change: background;
+            z-index: -1;
+        }
+
+        @keyframes move-aurora {
+            0% {
+                background-position: 0% 50%;
+            }
+
+            100% {
+                background-position: 100% 50%;
+            }
+        }
+
+        h1,
+        h2,
+        h3,
+        .font-mystic {
+            font-family: 'Cinzel', serif;
+            letter-spacing: 0.05em;
+        }
+
+        .font-serif-italic {
+            font-family: 'Playfair Display', serif;
+            font-style: italic;
+        }
+
+        .glass-panel {
+            background: rgba(10, 5, 20, 0.5);
+            backdrop-filter: blur(30px);
+            -webkit-backdrop-filter: blur(30px);
+            border: 1px solid rgba(139, 92, 246, 0.1);
+            box-shadow: 0 20px 60px -10px rgba(0, 0, 0, 0.7);
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* Noise effect */
+        .glass-panel::after {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 400 400' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.2' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+            opacity: 0.02;
+            pointer-events: none;
+        }
+
+
+        .text-gold-glow {
+            color: var(--color-gold);
+            text-shadow: 0 0 8px rgba(245, 185, 64, 0.6), 0 0 20px rgba(245, 185, 64, 0.4);
+        }
+
+        .purple-text-glow {
+            text-shadow: 0 0 15px var(--color-glow);
+        }
+
+        .perspective-2000 {
+            perspective: 2000px;
+            -webkit-perspective: 2000px;
+        }
+
+        .preserve-3d {
+            transform-style: preserve-3d;
+            -webkit-transform-style: preserve-3d;
+        }
+
+        .backface-hidden {
+            backface-visibility: hidden;
+            -webkit-backface-visibility: hidden;
+        }
+
+        .rotate-y-180 {
+            transform: rotateY(180deg);
+            -webkit-transform: rotateY(180deg);
+        }
+
+        /* Custom scrollbar */
+        .custom-scroll::-webkit-scrollbar {
+            width: 4px;
+        }
+
+        .custom-scroll::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: rgba(245, 185, 64, 0.3);
+            border-radius: 10px;
+        }
+
+        /* Shimmer effect for buttons */
+        .shimmer-btn::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 50%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+            transform: skewX(-30deg);
+            transition: left 0.8s;
+        }
+
+        .shimmer-btn:hover::before {
+            left: 150%;
+        }
+    </style>
+    <div id="root"></div>
+    <script type="module" src="/index.tsx"></script>
+    </body>
+
+</html>
