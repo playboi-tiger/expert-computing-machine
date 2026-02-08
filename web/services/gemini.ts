@@ -1,6 +1,6 @@
 import { TarotCard, SpreadType } from "../types";
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8787';
+const API_URL = import.meta.env.VITE_API_URL;
 
 export const interpretReading = async (
   question: string,
@@ -8,6 +8,9 @@ export const interpretReading = async (
   cards: TarotCard[],
   extraData?: { birthDate1?: string, birthDate2?: string }
 ): Promise<string> => {
+  if (!API_URL) {
+    throw new Error("VITE_API_URL is required. Set it in .env.local for dev or Cloudflare Pages Variables/Secrets for deploys.");
+  }
   try {
     const response = await fetch(`${API_URL}/predict`, {
       method: "POST",

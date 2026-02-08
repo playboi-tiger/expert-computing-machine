@@ -80,9 +80,9 @@ const TarotCardView: React.FC<TarotCardViewProps> = ({ card, isRevealed, onRevea
                 exit={{ opacity: 0 }}
                 className="absolute inset-0 pointer-events-none z-20"
               >
-                {[...Array(20)].map(i => (
+                {[...Array(20)].map((_, i) => (
                   <motion.div
-                    key={i}
+                    key={`sparkle-${i}`}
                     className="absolute w-1 h-1 bg-amber-200 rounded-full"
                     style={{
                       top: '50%',
@@ -108,6 +108,7 @@ const TarotCardView: React.FC<TarotCardViewProps> = ({ card, isRevealed, onRevea
             <>
               <div
                 className="h-[70%] overflow-hidden relative"
+                style={{ transform: 'rotateY(180deg)' }}
               >
                 <motion.img
                   initial={{ scale: 1.15 }}
@@ -118,7 +119,7 @@ const TarotCardView: React.FC<TarotCardViewProps> = ({ card, isRevealed, onRevea
                   src={card.image_url}
                   onError={(e) => {
                     const target = e.target as HTMLImageElement;
-                    if (!target.src.includes('placeholder.png')) {
+                    if (!target.src.includes('placeholder.png') && !target.src.includes('placeholder')) {
                       target.src = '/cards/placeholder.png';
                     }
                   }}
@@ -130,7 +131,10 @@ const TarotCardView: React.FC<TarotCardViewProps> = ({ card, isRevealed, onRevea
                   <span className="text-amber-200 text-[10px]">✧</span>
                 </div>
               </div>
-              <div className="p-1.5 sm:p-2 flex-grow flex flex-col justify-center items-center text-center bg-[#070210] -mt-1">
+              <div
+                className="p-1.5 sm:p-2 flex-grow flex flex-col justify-center items-center text-center bg-[#070210] -mt-1"
+                style={{ transform: 'rotateY(180deg)' }}
+              >
                 <h3 className="font-mystic text-[12px] sm:text-[13px] text-amber-100 uppercase tracking-widest leading-none mb-1.5 line-clamp-1 text-gold-glow">{card.name}</h3>
                 <div className="h-[0.5px] w-12 bg-amber-300/20 mb-1.5"></div>
                 <p className="text-[9px] sm:text-[10px] text-amber-200/50 leading-tight italic line-clamp-2 px-1 font-light font-serif-italic">

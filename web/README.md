@@ -15,6 +15,8 @@ View your app in AI Studio: https://ai.studio/apps/drive/1vmDZXxxsVBXyHzBLGdU5fh
 
 1. Install dependencies:
    `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
+2. Set `VITE_API_URL` in [.env.local](.env.local) to your API base URL
+3. (Optional) Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
+   - For Cloudflare Pages, add `VITE_API_URL` in **Workers & Pages → Settings → Variables and Secrets**
+4. Run the app:
    `npm run dev`
