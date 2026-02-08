@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>Оракул Полной Луны</title>
 
     <script src="https://cdn.tailwindcss.com"></script>
@@ -26,12 +26,18 @@
             /* violet-400 */
             --color-gold: #f5b940;
             --color-glow: rgba(167, 139, 250, 0.5);
+            --tg-bg-color: #030005;
+            --tg-text-color: #f0e8ff;
+            --tg-safe-area-top: 0px;
+            --tg-safe-area-right: 0px;
+            --tg-safe-area-bottom: 0px;
+            --tg-safe-area-left: 0px;
         }
 
         body {
             font-family: 'Inter', sans-serif;
-            background-color: var(--color-bg);
-            color: var(--color-text);
+            background-color: var(--tg-bg-color);
+            color: var(--tg-text-color);
             overflow: hidden;
             -webkit-tap-highlight-color: transparent;
             height: 100vh;

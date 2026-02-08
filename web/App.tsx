@@ -2,10 +2,17 @@ import { AnimatePresence, motion } from 'framer-motion';
 import React, { useEffect, useState } from 'react';
 import TarotCardView from './components/TarotCardView';
 import { ORACLE_DECK } from './constants';
+import {
+  backButton,
+  getTelegramUser,
+  haptics,
+  initTelegramApp,
+  showAlert,
+  subscribeTelegramUpdates,
+  syncThemeVars
+} from './services/telegram';
 import { interpretReading } from './services/gemini';
 import { ReadingHistoryItem, SpreadType, TarotCard, TelegramUser } from './types';
-
-const tg = (window as any).Telegram?.WebApp;
 
 const App: React.FC = () => {
   const [view, setView] = useState<'home' | 'reading' | 'result' | 'history'>('home');
@@ -35,18 +42,13 @@ const App: React.FC = () => {
   ];
 
   useEffect(() => {
-    if (tg) {
-      try {
-        tg.expand();
-        tg.ready();
-        if (tg.enableClosingConfirmation) tg.enableClosingConfirmation();
-        if (tg.setBackgroundColor) tg.setBackgroundColor('#030005');
-        if (tg.setHeaderColor) tg.setHeaderColor('#030005');
-        if (tg.initDataUnsafe?.user) setUser(tg.initDataUnsafe.user);
-      } catch (e) {
-        console.error("Telegram init error:", e);
-      }
-    }
+    initTelegramApp();
+    syncThemeVars();
+    const unsubscribe = subscribeTelegramUpdates(() => {
+      syncThemeVars();
+    });
+
+    setUser(getTelegramUser());
     
     try {
       const savedHistory = localStorage.getItem('oracle_history_v2');
@@ -56,18 +58,18 @@ const App: React.FC = () => {
     } catch (e) {
       console.warn("LocalStorage access failed");
     }
+    return () => unsubscribe();
   }, []);
 
   useEffect(() => {
-    if (!tg) return;
     const handleBack = () => setView('home');
     if (view !== 'home') {
-      tg.BackButton?.show();
-      tg.BackButton?.onClick(handleBack);
+      backButton.show();
+      backButton.onClick(handleBack);
     } else {
-      tg.BackButton?.hide();
+      backButton.hide();
     }
-    return () => tg.BackButton?.offClick(handleBack);
+    return () => backButton.offClick(handleBack);
   }, [view]);
 
   useEffect(() => {
@@ -84,7 +86,7 @@ const App: React.FC = () => {
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
-    tg?.HapticFeedback?.notificationOccurred('success');
+    haptics.notification('success');
     setTimeout(() => setToastMessage(null), 3000);
   };
 
@@ -92,7 +94,7 @@ const App: React.FC = () => {
     const newState = !soundEnabled;
     setSoundEnabled(newState);
     localStorage.setItem('oracle_sound_enabled', JSON.stringify(newState));
-    tg?.HapticFeedback?.selectionChanged();
+    haptics.selectionChanged();
     if (newState) playMysticalChime(true);
   };
 
@@ -125,10 +127,10 @@ const App: React.FC = () => {
 
   const handleStartReading = async () => {
     if (selectedSpread === SpreadType.COMPATIBILITY && (!birthDate1 || !birthDate2)) {
-      tg?.showAlert("Укажите обе даты рождения.");
+      showAlert("Укажите обе даты рождения.");
       return;
     }
-    tg?.HapticFeedback?.impactOccurred('medium');
+    haptics.impact('medium');
     
     let cardCount = 3; // Default
     if (selectedSpread === SpreadType.SINGLE) cardCount = 1;
@@ -144,7 +146,7 @@ const App: React.FC = () => {
 
   const handleReveal = (index: number) => {
     if (index === revealedCount) {
-      tg?.HapticFeedback?.impactOccurred('light');
+      haptics.impact('light');
       setRevealedCount(prev => prev + 1);
     }
   };
@@ -163,7 +165,7 @@ const App: React.FC = () => {
   const generateInterpretation = async () => {
     setIsLoading(true);
     setView('result');
-    tg?.HapticFeedback?.selectionChanged();
+    haptics.selectionChanged();
     
     const result = await interpretReading(
       question || "Что мне нужно знать сегодня?", 
@@ -186,7 +188,7 @@ const App: React.FC = () => {
     const updatedHistory = [newItem, ...history].slice(0, 15);
     setHistory(updatedHistory);
     localStorage.setItem('oracle_history_v2', JSON.stringify(updatedHistory));
-    tg?.HapticFeedback?.notificationOccurred('success');
+    haptics.notification('success');
     
     setIsLoading(false);
   };
@@ -199,7 +201,15 @@ const App: React.FC = () => {
   };
 
   return (
-    <div className="max-w-md mx-auto h-[100dvh] overflow-hidden relative flex flex-col bg-stone-950">
+    <div
+      className="max-w-md mx-auto h-[100dvh] overflow-hidden relative flex flex-col bg-stone-950"
+      style={{
+        paddingTop: 'var(--tg-safe-area-top, 0px)',
+        paddingRight: 'var(--tg-safe-area-right, 0px)',
+        paddingBottom: 'var(--tg-safe-area-bottom, 0px)',
+        paddingLeft: 'var(--tg-safe-area-left, 0px)',
+      }}
+    >
       
       <AnimatePresence>
         {toastMessage && (
