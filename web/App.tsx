@@ -16,7 +16,7 @@ import {
   viewport
 } from '@telegram-apps/sdk-react';
 import TarotCardView from './components/TarotCardView';
-import { ORACLE_DECK } from './constants';
+import { fetchOracleDeck } from './services/cards';
 import { interpretReading } from './services/gemini';
 import { ReadingHistoryItem, SpreadType, TarotCard } from './types';
 
@@ -36,6 +36,8 @@ const App: React.FC = () => {
   const [loadingMessage, setLoadingMessage] = useState('Связь с эфиром...');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [oracleDeck, setOracleDeck] = useState<TarotCard[] | null>(null);
+  const [isDeckLoading, setIsDeckLoading] = useState(false);
   let launchParams: ReturnType<typeof useLaunchParams> | undefined;
   try {
     launchParams = useLaunchParams(true);
@@ -162,13 +164,13 @@ const App: React.FC = () => {
     return () => clearInterval(interval);
   }, [isLoading]);
 
-  const showTelegramAlert = (message: string) => {
+  const showTelegramAlert = useCallback((message: string) => {
     if (showPopup.isAvailable()) {
       showPopup({ message, buttons: [{ type: 'ok' }] });
     } else {
       window.alert(message);
     }
-  };
+  }, []);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -216,6 +218,18 @@ const App: React.FC = () => {
     } catch (e) { console.error(e); }
   };
 
+  const ensureOracleDeck = useCallback(async () => {
+    if (oracleDeck) return oracleDeck;
+    setIsDeckLoading(true);
+    try {
+      const deck = await fetchOracleDeck();
+      setOracleDeck(deck);
+      return deck;
+    } finally {
+      setIsDeckLoading(false);
+    }
+  }, [oracleDeck]);
+
   const handleStartReading = async () => {
     if (selectedSpread === SpreadType.COMPATIBILITY && (!birthDate1 || !birthDate2)) {
       showTelegramAlert("Укажите обе даты рождения.");
@@ -234,8 +248,17 @@ const App: React.FC = () => {
     let cardCount = 3; // Default
     if (selectedSpread === SpreadType.SINGLE) cardCount = 1;
     if (selectedSpread === SpreadType.WEEKLY) cardCount = 7;
-    
-    const shuffled = [...ORACLE_DECK].sort(() => 0.5 - Math.random());
+
+    let deck: TarotCard[];
+    try {
+      deck = await ensureOracleDeck();
+    } catch (error) {
+      console.error('Cards load error:', error);
+      showTelegramAlert('Не удалось загрузить карты. Проверьте подключение и попробуйте снова.');
+      return;
+    }
+
+    const shuffled = [...deck].sort(() => 0.5 - Math.random());
     setDrawnCards(shuffled.slice(0, cardCount));
     setRevealedCount(0);
     setInterpretation('');
@@ -284,13 +307,22 @@ const App: React.FC = () => {
       hapticFeedbackSelectionChanged();
     }
     
-    const result = await interpretReading(
-      question || "Что мне нужно знать сегодня?", 
-      selectedSpread, 
-      drawnCards, 
-      { birthDate1, birthDate2 },
-      rawInitData ?? undefined
-    );
+    let result: string;
+    try {
+      result = await interpretReading(
+        question || "Что мне нужно знать сегодня?",
+        selectedSpread,
+        drawnCards,
+        { birthDate1, birthDate2 },
+        rawInitData ?? undefined
+      );
+    } catch (error) {
+      console.error('Interpretation error:', error);
+      showTelegramAlert('Оракул молчит. Повторите попытку позже.');
+      setIsLoading(false);
+      setView('reading');
+      return;
+    }
     const cleanedResult = result.replace(/[*#_`]/g, '').trim();
     setInterpretation(cleanedResult);
     captureEvent('interpretation_received', {
@@ -452,9 +484,10 @@ const App: React.FC = () => {
               <motion.button
                 whileTap={{ scale: 0.98 }}
                 onClick={handleStartReading}
-                className="w-full py-5 rounded-[2rem] font-mystic text-base font-bold bg-gradient-to-r from-amber-500 to-orange-700 text-black shadow-2xl border-t border-amber-300/30 tracking-[0.1em] uppercase overflow-hidden relative shimmer-btn"
+                disabled={isDeckLoading}
+                className={`w-full py-5 rounded-[2rem] font-mystic text-base font-bold bg-gradient-to-r from-amber-500 to-orange-700 text-black shadow-2xl border-t border-amber-300/30 tracking-[0.1em] uppercase overflow-hidden relative shimmer-btn ${isDeckLoading ? 'opacity-60 cursor-not-allowed' : ''}`}
               >
-                Войти в поток
+                {isDeckLoading ? 'Загрузка карт...' : 'Войти в поток'}
               </motion.button>
 
               <button onClick={() => setView('history')} className="text-amber-500/30 text-[10px] uppercase tracking-[0.3em] hover:text-amber-500/60 transition-colors">Архив пророчеств</button>

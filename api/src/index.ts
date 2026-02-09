@@ -3,6 +3,7 @@ import type { Context } from 'hono'
 import { cors } from 'hono/cors'
 import { validate } from '@telegram-apps/init-data-node'
 import { interpretReading } from './services/gemini'
+import { getOracleDeck, type CardsBucket } from './services/cards'
 import { SpreadType, TarotCard } from './types'
 
 type Bindings = {
@@ -10,6 +11,7 @@ type Bindings = {
   BOT_TOKEN: string
   WEB_ORIGIN: string
   SKIP_INITDATA_VALIDATION: string
+  CARDS_BUCKET: CardsBucket
 }
 
 const app = new Hono<{ Bindings: Bindings }>()
@@ -67,6 +69,20 @@ app.use('/*', cors({
 
 app.get('/', (c) => c.text('API is running!'))
 
+app.get('/cards', async (c) => {
+  try {
+    const cards = await getOracleDeck(c.env)
+    c.header('Cache-Control', 'public, max-age=3600')
+    return c.json(cards)
+  } catch (error) {
+    console.error('Cards fetch error:', error)
+    return c.json({
+      error: 'Cards fetch failed',
+      details: error instanceof Error ? error.message : 'Unknown error'
+    }, 500)
+  }
+})
+
 app.post('/predict', async (c) => {
   try {
     const body = await c.req.json()
@@ -81,11 +97,7 @@ app.post('/predict', async (c) => {
       return c.json({ error: 'Missing required fields' }, 400)
     }
 
-    const apiKey = c.env.GEMINI_API_KEY
-    if (!apiKey) {
-      console.error('GEMINI_API_KEY is not set')
-      return c.json({ error: 'Server configuration error' }, 500)
-    }
+    const apiKey = c.env.GEMINI_API_KEY ?? ''
 
     const prediction = await interpretReading(
       question,
