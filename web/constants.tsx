@@ -1,6 +1,18 @@
 
 import { TarotCard, Suit } from './types';
 
+const CLOUDFLARE_IMAGE_BASE_URL = import.meta.env.VITE_CLOUDFLARE_IMAGE_BASE_URL as
+  | string
+  | undefined;
+
+const buildCloudflareImageUrl = (imagePath: string): string => {
+  if (!CLOUDFLARE_IMAGE_BASE_URL) return imagePath;
+  const baseUrl = CLOUDFLARE_IMAGE_BASE_URL.replace(/\/$/, '');
+  const normalizedPath = imagePath.startsWith('/') ? imagePath.slice(1) : imagePath;
+  const options = 'width=512,quality=70,format=auto,fit=scale-down';
+  return `${baseUrl}/cdn-cgi/image/${options}/${normalizedPath}`;
+};
+
 // Функция для получения пути к GIF-файлу карты
 // Маппинг id карты на название файла (названия в файлах могут отличаться от названий карт)
 const getCardImagePath = (cardId: string): string => {
@@ -34,7 +46,8 @@ const getCardImagePath = (cardId: string): string => {
   };
   
   const fileName = fileNameMap[paddedNumber] || 'placeholder';
-  return `/cards/card_${paddedNumber}_${fileName}_оракул_полная_луна.gif`;
+  const assetPath = `/cards/card_${paddedNumber}_${fileName}_оракул_полная_луна.gif`;
+  return buildCloudflareImageUrl(assetPath);
 };
 
 // Полная колода «Оракул Полной Луны» (108 карт)
