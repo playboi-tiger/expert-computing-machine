@@ -11,6 +11,13 @@
       "binding": "CARDS_BUCKET",
       "bucket_name": "oracle-cards"
     }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "oracle-history",
+      "database_id": "6cc3818a-8232-4216-934d-db375076d4d8"
+    }
   ]
   // "vars": {
   //   "MY_VAR": "my-variable"

@@ -18,6 +18,7 @@ import {
 import TarotCardView from './components/TarotCardView';
 import { fetchOracleDeck } from './services/cards';
 import { interpretReading } from './services/gemini';
+import { fetchRecentHistory, saveHistoryItem } from './services/history';
 import { ReadingHistoryItem, SpreadType, TarotCard } from './types';
 
 const App: React.FC = () => {
@@ -38,6 +39,17 @@ const App: React.FC = () => {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [oracleDeck, setOracleDeck] = useState<TarotCard[] | null>(null);
   const [isDeckLoading, setIsDeckLoading] = useState(false);
+  const devUserId = useMemo(() => {
+    try {
+      const existing = localStorage.getItem('oracle_dev_user_id');
+      if (existing) return existing;
+      const created = crypto.randomUUID();
+      localStorage.setItem('oracle_dev_user_id', created);
+      return created;
+    } catch (error) {
+      return 'dev';
+    }
+  }, []);
   let launchParams: ReturnType<typeof useLaunchParams> | undefined;
   try {
     launchParams = useLaunchParams(true);
@@ -106,6 +118,31 @@ const App: React.FC = () => {
       console.warn("LocalStorage access failed");
     }
   }, []);
+
+  useEffect(() => {
+    if (!rawInitData && !devUserId) return;
+    let isActive = true;
+    fetchRecentHistory({
+      initData: rawInitData,
+      userId: rawInitData ? undefined : devUserId,
+      limit: 10
+    })
+      .then((items) => {
+        if (!isActive || items.length === 0) return;
+        setHistory(items);
+        try {
+          localStorage.setItem('oracle_history_v2', JSON.stringify(items));
+        } catch (e) {
+          console.warn('LocalStorage access failed');
+        }
+      })
+      .catch((error) => {
+        console.warn('History sync failed', error);
+      });
+    return () => {
+      isActive = false;
+    };
+  }, [rawInitData]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -343,6 +380,18 @@ const App: React.FC = () => {
     const updatedHistory = [newItem, ...history].slice(0, 15);
     setHistory(updatedHistory);
     localStorage.setItem('oracle_history_v2', JSON.stringify(updatedHistory));
+    if (rawInitData || devUserId) {
+      saveHistoryItem({
+        initData: rawInitData,
+        userId: rawInitData ? undefined : devUserId,
+        question: newItem.question,
+        spreadType: newItem.spreadType,
+        cards: newItem.cards,
+        interpretation: newItem.interpretation
+      }).catch((error) => {
+        console.warn('History save failed', error);
+      });
+    }
     if (hapticFeedbackNotificationOccurred.isAvailable()) {
       hapticFeedbackNotificationOccurred('success');
     }
